@@ -1,0 +1,1 @@
+"""FP-growth project package."""
