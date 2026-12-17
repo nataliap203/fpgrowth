@@ -1,7 +1,8 @@
 """Unit tests of FP-growth, based on the running example of Han, Pei, Yin (SIGMOD 2000)."""
 
+import sys
 from collections.abc import Hashable
-from itertools import combinations
+from itertools import combinations, islice
 
 import pytest
 
@@ -52,6 +53,21 @@ def test_paper_database_gives_all_patterns_of_example_2():
     assert dict(mine(DB, MIN_SUPPORT)) == expected
 
 
+def test_paper_database_gives_exactly_18_patterns():
+    found = mine(DB, MIN_SUPPORT)
+
+    assert len(found) == 18
+    assert len({pattern for pattern, _ in found}) == 18
+
+
+def test_paper_database_longest_pattern_and_cp():
+    found = dict(mine(DB, MIN_SUPPORT))
+
+    assert found[frozenset("fcam")] == 3
+    assert found[frozenset("cp")] == 3
+    assert max(len(pattern) for pattern in found) == 4
+
+
 @pytest.mark.parametrize("item", ["p", "m"])
 def test_patterns_of_item_match_example_2(item):
     # Patterns with p include all those where p is the suffix; patterns with m exclude the ones with p.
@@ -95,9 +111,56 @@ def test_mining_does_not_change_the_tree():
     assert list(fp_growth(tree, MIN_SUPPORT)) == first
 
 
-@pytest.mark.parametrize("db", [[], [[]], [["a"], ["b"]]])
-def test_database_without_frequent_items_gives_no_patterns(db):
-    assert mine(db, 2) == []
+@pytest.mark.parametrize("min_support", [1, 2])
+@pytest.mark.parametrize("db", [[], [[]], [[], []]], ids=["no transactions", "one empty", "two empty"])
+def test_database_without_items_gives_no_patterns(db, min_support):
+    assert mine(db, min_support) == []
+
+
+def test_database_without_frequent_items_gives_no_patterns():
+    assert mine([["a"], ["b"]], 2) == []
+
+
+@pytest.mark.parametrize("min_support", [5, 6, 100])
+def test_threshold_above_every_support_gives_no_patterns(min_support):
+    # In the paper database the highest support is 4 (f and c).
+    assert mine(DB, min_support) == []
+
+
+def test_threshold_equal_to_the_highest_support_gives_only_those_items():
+    assert dict(mine(DB, 4)) == patterns(f=4, c=4)
+
+
+def test_repeated_items_in_a_transaction_are_counted_once():
+    db = [["a", "a", "b"], ["a", "b", "b", "b"]]
+
+    assert dict(mine(db, 2)) == patterns(a=2, b=2, ab=2)
+    assert dict(mine(db, 3)) == {}
+
+
+def test_repeated_items_give_the_same_patterns_as_a_database_without_them():
+    with_repeats = [[item, item] + trans for trans in DB for item in trans[:1]]
+
+    assert dict(mine(with_repeats, MIN_SUPPORT)) == dict(mine(DB, MIN_SUPPORT))
+
+
+def test_very_long_transaction_with_few_frequent_items():
+    unique_items = [f"x{number}" for number in range(sys.getrecursionlimit() + 1000)]
+    db = [unique_items + ["a", "b"], ["a", "b"]]
+
+    assert dict(mine(db, 2)) == patterns(a=2, b=2, ab=2)
+
+
+def test_very_long_transaction_of_frequent_items():
+    # A single path of this length has 2^length patterns, so only the first ones are taken.
+    transaction = [f"x{number}" for number in range(sys.getrecursionlimit() + 1000)]
+    tree = build([transaction, transaction], 2)
+
+    first = list(islice(fp_growth(tree, 2), 10))
+
+    assert len(first) == 10
+    assert all(len(pattern) == 1 and support == 2 for pattern, support in first)
+    assert len({pattern for pattern, _ in first}) == 10
 
 
 @pytest.mark.parametrize("min_support", [1, 2, 3, 4, 5, 6])
