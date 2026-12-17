@@ -1,6 +1,6 @@
 """Unit tests of FPTree, based on the running example of Han, Pei, Yin (SIGMOD 2000)."""
 
-from collections import Counter
+import sys
 
 import pytest
 
@@ -19,9 +19,13 @@ DB = [
 ]
 
 
+def weighted(db: list[list[str]]) -> list[tuple[list[str], int]]:
+    return [(trans, 1) for trans in db]
+
+
 @pytest.fixture
 def tree() -> FPTree:
-    return FPTree(DB, MIN_SUPPORT)
+    return FPTree(weighted(DB), MIN_SUPPORT)
 
 
 def as_dict(node: FPNode) -> dict:
@@ -40,10 +44,6 @@ def node_link_chain(tree: FPTree, item: str) -> list[FPNode]:
         chain.append(node)
         node = node.node_link
     return chain
-
-
-def as_multiset(paths: list) -> Counter:
-    return Counter("".join(path) for path in paths)
 
 
 def test_header_table_follows_the_list_of_frequent_items(tree):
@@ -101,7 +101,7 @@ def test_item_support(tree, item, support):
     ],
 )
 def test_prefix_paths_match_table_2(tree, item, pattern_base):
-    assert as_multiset(tree.prefix_paths(item)) == Counter(pattern_base)
+    assert {"".join(path): count for path, count in tree.prefix_paths(item)} == pattern_base
 
 
 def test_prefix_paths_do_not_change_the_tree(tree):
@@ -143,31 +143,54 @@ def test_conditional_tree_of_m_is_a_single_path(tree):
 
 
 def test_branch_below_the_root_child_is_not_a_single_path():
-    assert not FPTree([["a", "b"], ["a", "c"]], 1).is_single_path()
+    assert not FPTree(weighted([["a", "b"], ["a", "c"]]), 1).is_single_path()
+
+
+def test_duplicated_item_in_a_transaction_is_counted_once():
+    tree = FPTree(weighted([["a", "a", "b"], ["a"]]), 2)
+
+    assert list(tree.header_table) == ["a"]
+    assert as_dict(tree.root) == {("a", 2): {}}
+
+
+def test_transaction_count_is_added_to_the_nodes():
+    tree = FPTree([(["a", "b"], 3), (["a"], 2)], 3)
+
+    assert as_dict(tree.root) == {("a", 5): {("b", 3): {}}}
 
 
 def test_item_with_support_equal_to_threshold_is_frequent():
-    tree = FPTree([["a", "b"], ["a", "b"], ["a"]], 2)
+    tree = FPTree(weighted([["a", "b"], ["a", "b"], ["a"]]), 2)
 
     assert list(tree.header_table) == ["a", "b"]
 
 
 def test_infrequent_items_are_not_in_the_tree():
-    tree = FPTree([["a", "x"], ["a", "y"]], 2)
+    tree = FPTree(weighted([["a", "x"], ["a", "y"]]), 2)
 
     assert list(tree.header_table) == ["a"]
     assert as_dict(tree.root) == {("a", 2): {}}
 
 
 def test_items_are_inserted_in_descending_support_order():
-    tree = FPTree([["b", "a"], ["a"]], 1)
+    tree = FPTree(weighted([["b", "a"], ["a"]]), 1)
 
     assert as_dict(tree.root) == {("a", 2): {("b", 1): {}}}
 
 
+def test_transaction_longer_than_the_recursion_limit():
+    length = sys.getrecursionlimit() + 1000
+    transaction = [str(number) for number in range(length)]
+
+    tree = FPTree(weighted([transaction, transaction]), 2)
+
+    assert tree.node_count() == length
+    assert [node.count for node in tree.single_path()] == [2] * length
+
+
 @pytest.mark.parametrize("db", [[], [[]], [["a"], ["b"]]])
 def test_tree_without_frequent_items_is_empty(db):
-    tree = FPTree(db, 2)
+    tree = FPTree(weighted(db), 2)
 
     assert tree.header_table == {}
     assert tree.root.children == {}

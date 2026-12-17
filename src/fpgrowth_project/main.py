@@ -4,7 +4,7 @@ from fpgrowth_project.fptree import FPTree
 
 
 def main():
-    tree = FPTree(DB, MIN_SUPPORT)
+    tree = FPTree([(trans, 1) for trans in DB], MIN_SUPPORT)
     for pattern, support in fp_growth(tree, MIN_SUPPORT):
         print(set(pattern), support)
 
