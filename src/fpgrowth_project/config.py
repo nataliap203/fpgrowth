@@ -6,6 +6,17 @@ from itertools import pairwise
 from pathlib import Path
 
 DATA_DIR = Path(__file__).parents[2] / "data"
+RESULTS_DIR = DATA_DIR.parent / "results"
+
+# E2: scalability in the number of transactions, E3: scalability in the number of items.
+E2_DATASETS = ("retail", "T10I4D100K", "connect")
+E3_DATASETS = ("retail", "mushrooms", "T10I4D100K")
+# Sizes of the samples of E2 (percent of transactions) and E3 (percent of the distinct items, k).
+SAMPLE_PERCENTS = tuple(range(10, 101, 10))
+
+REPEATS = 3  # every measurement is repeated, the median is reported
+TIMEOUT_SECONDS = 600  # limit of one run
+SEED = 0  # seed of the random samples
 
 
 def percent(value: str) -> Fraction:
