@@ -57,7 +57,7 @@ FIELDS = [
     "n_items",
     "min_support",
     "n_patterns",
-    "pattern_lengths",  # JSON {length: number of patterns}
+    "pattern_lengths",  # "length:number of patterns" pairs joined by ";"
     "n_nodes",
     "frequent_occurrences",
     "compression",
@@ -136,18 +136,28 @@ def build_plan(
     return tasks
 
 
+def _check_percent(percent: int) -> None:
+    """Raise ValueError unless 0 < percent <= 100 (a sample size in percent)."""
+    if not 0 < percent <= 100:
+        raise ValueError(f"sample size must be in (0, 100] percent, got {percent}")
+
+
 def sample_transactions(transactions: list[list[int]], percent: int, seed: int) -> list[list[int]]:
     """Random sample of the transactions (E2).
 
     Args:
         transactions: the database.
-        percent: size of the sample in percent of the transactions, 100 or more gives the whole database.
+        percent: size of the sample in percent of the transactions, in (0, 100]; 100 gives the whole database.
         seed: seed of the random generator, the same seed gives the same sample.
 
     Returns:
         The sampled transactions in their original order, at least one (or none for an empty database).
+
+    Raises:
+        ValueError: percent is not in (0, 100].
     """
-    if percent >= 100:
+    _check_percent(percent)
+    if percent == 100:
         return transactions
     size = min(len(transactions), max(1, len(transactions) * percent // 100))
     indexes = sorted(random.Random(seed).sample(range(len(transactions)), size))
@@ -159,14 +169,18 @@ def project_items(transactions: list[list[int]], percent: int, seed: int) -> lis
 
     Args:
         transactions: the database.
-        percent: size k of the subset in percent of the distinct items, 100 or more gives the whole database.
+        percent: size k of the subset in percent of the distinct items, in (0, 100]; 100 gives the whole database.
         seed: seed of the random generator, the same seed gives the same subset.
 
     Returns:
         All the transactions, with only the chosen items left in each of them (their order is kept). Transactions
         that lose all items stay as empty ones, so the number of transactions does not change.
+
+    Raises:
+        ValueError: percent is not in (0, 100].
     """
-    if percent >= 100:
+    _check_percent(percent)
+    if percent == 100:
         return transactions
     items = sorted({item for trans in transactions for item in trans})
     k = min(len(items), max(1, len(items) * percent // 100))
@@ -182,7 +196,7 @@ def measure(task: Task) -> dict[str, Any]:
 
     Returns:
         The values of the CSV columns: time_s (building the tree and mining, in seconds), n_transactions, n_items,
-        min_support (absolute), n_patterns, pattern_lengths (JSON), n_nodes, frequent_occurrences and
+        min_support (absolute), n_patterns, pattern_lengths (e.g. "1:6;2:7"), n_nodes, frequent_occurrences and
         compression (frequent_occurrences / n_nodes, empty when the tree has no nodes). Loading, sampling and the
         statistics of the tree are not in the time.
     """
@@ -207,7 +221,7 @@ def measure(task: Task) -> dict[str, Any]:
         "n_items": len({item for trans in transactions for item in trans}),
         "min_support": min_support,
         "n_patterns": sum(lengths.values()),
-        "pattern_lengths": json.dumps({str(length): lengths[length] for length in sorted(lengths)}),
+        "pattern_lengths": ";".join(f"{length}:{lengths[length]}" for length in sorted(lengths)),
         "n_nodes": n_nodes,
         "frequent_occurrences": occurrences,
         "compression": occurrences / n_nodes if n_nodes else "",

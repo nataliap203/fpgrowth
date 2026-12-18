@@ -1,4 +1,4 @@
-.PHONY: install fmt lint typecheck test check run clean
+.PHONY: install fmt lint typecheck test check run experiments clean
 
 install:
 	uv sync
@@ -20,8 +20,18 @@ test:
 
 check: lint typecheck test
 
+# Demo: mine data/mushrooms.txt at 50% support. Override, e.g.: make run INPUT=data/chess.txt PERCENT=90
+INPUT ?= data/mushrooms.txt
+PERCENT ?= 50
+
 run:
-	uv run src/fpgrowth_project/main.py
+	uv run python -m fpgrowth_project.main $(INPUT) -p $(PERCENT)
+
+# All experiments (E1-E3, 3 repeats, 10 min limit) into results/. Narrow down, e.g.: make experiments EXPERIMENTS_ARGS="-e E1 -d mushrooms"
+EXPERIMENTS_ARGS ?=
+
+experiments:
+	uv run python -m fpgrowth_project.experiments $(EXPERIMENTS_ARGS)
 
 clean:
 	find . -type d \( -name __pycache__ -o -name .pytest_cache -o -name .ruff_cache -o -name .mypy_cache \) -not -path "./.venv/*" -prune -exec rm -rf {} +

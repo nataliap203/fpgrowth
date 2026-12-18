@@ -169,6 +169,19 @@ def test_sample_has_at_least_one_transaction():
     assert sample_transactions([], 10, 0) == []
 
 
+@pytest.mark.parametrize("percent", [0, -10, 101, 1000])
+@pytest.mark.parametrize("function", [sample_transactions, project_items])
+def test_sample_size_outside_0_100_is_rejected(function, percent):
+    with pytest.raises(ValueError, match="sample size"):
+        function([[1, 2], [2, 3]], percent, 0)
+
+
+@pytest.mark.parametrize("function", [sample_transactions, project_items])
+def test_smallest_and_largest_sample_size_are_accepted(function):
+    assert function([[1, 2], [2, 3]], 1, 0)
+    assert function([[1, 2], [2, 3]], 100, 0)
+
+
 def test_projection_keeps_all_transactions_and_only_chosen_items():
     transactions = [[1, 2, 3, 4], [3, 4, 5, 6], [7, 8, 9, 10], [1, 10]]
 
@@ -208,7 +221,7 @@ def test_measure_paper_example(paper_path):
     assert result["n_items"] == 17
     assert result["min_support"] == 3
     assert result["n_patterns"] == 18
-    assert json.loads(result["pattern_lengths"]) == {"1": 6, "2": 7, "3": 4, "4": 1}
+    assert result["pattern_lengths"] == "1:6;2:7;3:4;4:1"
     assert result["n_nodes"] == 11  # Figure 1
     assert result["frequent_occurrences"] == 20  # f:4 c:4 a:3 b:3 m:3 p:3
     assert result["compression"] == pytest.approx(20 / 11)
@@ -220,7 +233,7 @@ def test_measure_threshold_above_all_supports(paper_path):
     result = measure(Task("paper", "E1", "100", paper_path, Fraction(1)))
 
     assert result["n_patterns"] == 0
-    assert json.loads(result["pattern_lengths"]) == {}
+    assert result["pattern_lengths"] == ""
     assert result["n_nodes"] == 0
     assert result["compression"] == ""
 
